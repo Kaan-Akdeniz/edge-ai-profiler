@@ -1,55 +1,55 @@
-# Edge AI Quantization & Benchmarking Profiler
+# edge-ai-profiler
 
-A deterministic, CPU-only Python CLI laboratory for profiling **FP32 vs. INT8** ONNX model trade-offs—measuring disk footprint, inference latency distribution (`mean`, `p50`, `p95`, `min`, `max`), throughput, process-level RAM/CPU usage, and classification accuracy under controlled conditions.
+A CPU-based Python CLI tool comparing **FP32 and INT8** ONNX models across file size, execution speed, memory usage, CPU utilization, and classification accuracy—generating terminal tables along with structured JSON and Markdown reports.
 
-Built with pure Python 3.10+ and ONNX Runtime without requiring a GPU, PyTorch, or C++ compilation toolchains.
+Built with Python 3.10+ and ONNX Runtime without requiring a GPU, PyTorch, or C++ build tools.
 
-## Why This Tool Exists
+## Overview
 
-Deploying neural networks to edge and CPU-constrained environments requires quantization (typically compressing 32-bit floating-point weights to 8-bit integers). While quantization reliably shrinks model storage, real-world CPU latency gains depend heavily on model size, batch size, and CPU instruction set support (such as AVX2 vs. AVX-512 VNNI).
+Converting 32-bit floating-point models (FP32) to 8-bit integers (INT8) through quantization significantly reduces model file size. However, on standard laptop CPUs, smaller file size does not automatically guarantee faster execution.
 
-Rather than assuming INT8 is uniformly faster, `edge-ai-profiler` evaluates an FP32 baseline and its INT8 counterpart on the exact same held-out test set and exports reproducible terminal, JSON, and Markdown comparison reports.
+`edge-ai-profiler` evaluates an FP32 baseline and its INT8 counterpart on the same test set under consistent settings so you can inspect the actual trade-offs locally and save reproducible comparison reports.
 
-## Key Capabilities
+## Key Features
 
-- **Self-Contained & Reproducible Pipeline:** Trains a deterministic local FP32 MLP (`scikit-learn`), exports a clean `MatMul -> Add -> Relu` ONNX graph, applies dynamic `QUInt8` quantization via ONNX Runtime, and persists a fixed test split using a configurable random seed.
-- **External ONNX Model Support:** Benchmarks any user-supplied FP32/INT8 `.onnx` model pair along with `.npy` test features and labels.
-- **Noise-Aware Latency Profiling:** Separates untimed warm-up iterations from timed runs, uses `time.perf_counter()` over uniform batch sizes, and reports tail latency (`p95`) alongside median (`p50`) and mean values.
-- **Process Resource Tracking:** Captures peak resident memory (`RSS`), memory delta, and core-normalized CPU utilization (`0–100%`) outside the timed inference window so profiler overhead does not skew latency.
-- **Automated Reporting:** Prints an aligned ASCII summary table to the terminal and writes structured `.json` and GitHub-flavored `.md` reports containing host hardware and runtime metadata.
+- **Reproducible Local Pipeline:** Trains a local 3-layer MLP (`scikit-learn`), exports it to an FP32 ONNX model, creates a dynamically quantized INT8 (`QUInt8`) version via ONNX Runtime, and saves a fixed test split using a configurable random seed.
+- **External ONNX Model Support:** Evaluates any user-provided FP32/INT8 `.onnx` model pair along with `.npy` test features and labels.
+- **Consistent Timing Setup:** Runs untimed warm-up iterations before timed measurements (`time.perf_counter()`) over equal-sized batches, reporting summary timing statistics (mean, median, min, max, and p95).
+- **Resource Monitoring:** Tracks process memory (RSS) and CPU usage with `psutil` outside the timed inference loop so monitoring overhead does not affect timing results.
+- **Automated Reporting:** Prints a formatted summary table in the terminal and exports structured `.json` and `.md` reports including basic system and runtime metadata.
 
-## Architecture
+## Project Structure
 
 ```text
 edge-ai-profiler/
 ├── profiler/
 │   ├── __init__.py
-│   ├── schemas.py          # Immutable dataclasses and config validation
-│   ├── metrics.py          # Size, latency percentiles, accuracy, throughput, RSS/CPU monitor
-│   └── benchmark.py        # Warm-up/timed run orchestration and trade-off summary
+│   ├── schemas.py            # Data classes and configuration validation
+│   ├── metrics.py            # Model size, timing stats, accuracy, and RAM/CPU tracking
+│   └── benchmark.py          # Warm-up/timed run orchestration and comparison summary
 ├── runners/
 │   ├── __init__.py
-│   ├── model_builder.py    # Deterministic FP32 ONNX export and dynamic INT8 quantization
-│   └── onnx_runner.py      # CPU-only ONNX Runtime InferenceSession wrapper
+│   ├── model_builder.py      # Local FP32 ONNX export and dynamic INT8 quantization
+│   └── onnx_runner.py        # CPU-only ONNX Runtime session wrapper
 ├── reporting/
 │   ├── __init__.py
-│   ├── cli_view.py         # Aligned terminal table formatter
-│   └── exporters.py        # Automated JSON and Markdown report generators
+│   ├── cli_view.py           # Terminal table formatter
+│   └── exporters.py          # JSON and Markdown report exporters
 ├── tests/
 │   ├── __init__.py
-│   ├── test_metrics.py     # Metric math and resource monitor unit tests
-│   ├── test_model_builder.py # Model generation, caching, and determinism tests
-│   └── test_benchmark.py   # End-to-end benchmark, export, and CLI tests
+│   ├── test_metrics.py       # Metric calculations and resource monitor unit tests
+│   ├── test_model_builder.py # Model generation, caching, and reproducibility tests
+│   └── test_benchmark.py     # End-to-end execution, export, and CLI tests
 ├── .gitignore
-├── main.py                 # argparse CLI entry point
-├── pyproject.toml          # pytest configuration
+├── main.py                   # CLI entry point (argparse)
+├── pyproject.toml            # pytest configuration
 ├── README.md
 └── requirements.txt
 ```
 
 ## Quick Start
 
-### 1. Clone and Create a Virtual Environment
+### 1. Clone and Set Up a Virtual Environment
 
 **Windows (PowerShell):**
 ```powershell
@@ -69,17 +69,17 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-### 2. Run the Default Benchmark
+### 2. Run the Default Comparison
 
 ```powershell
 python main.py --warmup-runs 10 --runs 50 --batch-size 64
 ```
 
-This generates cached FP32 and INT8 ONNX models under `models/`, runs the CPU benchmark, prints the comparison table, and writes:
+This generates cached FP32 and INT8 ONNX models under `models/`, runs the CPU evaluation, prints the summary table, and writes:
 - `reports/benchmark_report.json`
 - `reports/benchmark_report.md`
 
-### 3. Benchmark External ONNX Models
+### 3. Evaluate External ONNX Models
 
 ```powershell
 python main.py `
@@ -97,34 +97,34 @@ python main.py `
 | :--- | :--- | :--- |
 | `--models-dir` | `models` | Directory for auto-generated ONNX models and test arrays |
 | `--output-dir` | `reports` | Directory for exported JSON and Markdown reports |
-| `--report-name` | `benchmark_report` | Base filename stem for exported reports |
-| `--warmup-runs` | `10` | Untimed warm-up iterations executed before measurement |
+| `--report-name` | `benchmark_report` | Base filename for exported reports |
+| `--warmup-runs` | `10` | Untimed warm-up iterations run before timing starts |
 | `--runs` | `50` | Timed inference iterations per model |
-| `--batch-size` | `64` | Samples processed per inference call |
-| `--threads` | `auto` | Optional ONNX Runtime `intra_op_num_threads` CPU limit |
-| `--seed` | `42` | Random seed for deterministic local dataset and model creation |
+| `--batch-size` | `64` | Number of samples processed per inference call |
+| `--threads` | `auto` | Optional ONNX Runtime CPU thread limit (`intra_op_num_threads`) |
+| `--seed` | `42` | Random seed for reproducible local dataset and model creation |
 | `--force-rebuild` | `False` | Retrain and overwrite cached local models and test arrays |
 | `--no-export` | `False` | Display terminal output without writing JSON/Markdown files |
-| `--fp32-model`, `--int8-model`, `--test-features`, `--test-labels` | `None` | Provide all four paths together to benchmark external ONNX models |
+| `--fp32-model`, `--int8-model`, `--test-features`, `--test-labels` | `None` | Provide all four paths together to evaluate external ONNX models |
 
-## Sample Trade-off Findings
+## Sample Results
 
-Actual latency and throughput numbers vary across CPUs, power profiles, and thread counts. On a consumer x64 laptop CPU (`batch_size=64`, `warmup_runs=10`, `runs=50`), a typical run on the built-in 3-layer MLP (`1024 -> 512 -> 256`) produces:
+Execution times vary depending on CPU hardware, power mode, and thread count. On a standard x64 laptop CPU (`batch_size=64`, `warmup_runs=10`, `runs=50`), a sample run on the built-in 3-layer MLP (`1024 -> 512 -> 256`) produced:
 
-| Metric | FP32 (Baseline) | INT8 (Dynamic `QUInt8`) | Trade-off |
-| :--- | ---: | ---: | ---: |
-| Model File Size | 2.77 MB | 0.70 MB | **-74.7% disk footprint** |
-| Test Accuracy | 79.40% | 79.40% | **0.00 pp delta** |
-| Latency Mean / p95 | 0.63 ms / 0.71 ms | 2.47 ms / 2.04 ms | Dynamic activation quantization overhead exceeds matmul savings on small models without VNNI |
+| Metric | FP32 (Baseline) | INT8 (Dynamic `QUInt8`) | Comparison |
+| :--- | ---: | ---: | :--- |
+| Model File Size | 2.77 MB | 0.70 MB | **-74.7% smaller** |
+| Test Accuracy | 79.40% | 79.40% | **No accuracy drop** |
+| Avg. Execution Time | 0.63 ms | 2.47 ms | Slower on CPU due to dynamic quantization overhead on a small model |
 
-This highlights why empirical hardware-specific profiling matters: dynamic INT8 quantization achieves strong storage compression with negligible accuracy loss here, whereas latency speedup typically appears on larger models, static quantization pipelines, or CPUs with dedicated INT8 vector instructions.
+This illustrates a practical trade-off: dynamic INT8 quantization reduces storage size significantly without hurting accuracy here, while CPU speedups generally depend on larger models or hardware with stronger INT8 support.
 
-## Measurement Methodology
+## Evaluation Notes
 
-1. **Deterministic Data Split:** Feature scaling (`StandardScaler`) is fit exclusively on the training partition to prevent data leakage, and the test split is saved to disk so both models see identical inputs.
-2. **Warm-up Isolation:** ONNX Runtime arena allocations and CPU caches are primed during untimed warm-up iterations before any latency sample is recorded.
-3. **Uniform Batching:** Timed loops iterate only over equal-sized contiguous `float32` batches so smaller trailing batches cannot artificially lower latency metrics; full-dataset accuracy is evaluated separately across all test samples.
-4. **Out-of-Band Resource Sampling:** `psutil` RSS snapshots are taken outside the `perf_counter()` block, and process CPU percentage is divided by logical core count to express utilization on a `0–100%` machine scale.
+1. **No Data Leakage:** `StandardScaler` is fit only on the training split, and the held-out test set is saved to disk so both models are evaluated on identical inputs.
+2. **Warm-Up Separation:** Untimed warm-up runs execute first so initial startup overhead does not skew timed runs.
+3. **Uniform Batches:** Timed loops run only over equal-sized batches to keep comparisons consistent, while accuracy is computed across the full test set.
+4. **Separate Resource Checks:** Memory and CPU readings via `psutil` are collected outside the timing block.
 
 ## Running Tests
 
@@ -132,4 +132,4 @@ This highlights why empirical hardware-specific profiling matters: dynamic INT8 
 pytest -v
 ```
 
-The test suite verifies metric math, resource monitor lifecycle guards, deterministic model creation/caching, JSON/Markdown serialization, and CLI error handling (17 tests).
+The test suite includes 17 unit and integration tests covering metric calculations, resource tracking, deterministic model caching, JSON/Markdown export, and CLI validation.
